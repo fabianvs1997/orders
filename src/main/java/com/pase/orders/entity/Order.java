@@ -19,10 +19,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
-/**
- * Entidad Order. Encapsula sus propias reglas de negocio (SRP):
- * el estado solo cambia a traves de {@link #changeStatus(OrderStatus)}.
- */
 @Entity
 @Table(name = "orders")
 @Getter
@@ -55,15 +51,6 @@ public class Order {
         order.destination = destination;
         order.status = OrderStatus.CREATED;
         return order;
-    }
-
-    public void updateRoute(String origin, String destination) {
-        if (status != OrderStatus.CREATED) {
-            throw new InvalidOrderStateException(
-                    "Route can only be modified while the order is CREATED (current: " + status + ")");
-        }
-        this.origin = origin;
-        this.destination = destination;
     }
 
     public void changeStatus(OrderStatus newStatus) {

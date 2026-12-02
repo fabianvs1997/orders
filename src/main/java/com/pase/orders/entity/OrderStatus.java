@@ -4,11 +4,6 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
-/**
- * Estados posibles de una orden y sus transiciones permitidas.
- * OCP: agregar un nuevo estado o regla solo requiere modificar este enum,
- * sin tocar el servicio ni el controlador.
- */
 public enum OrderStatus {
     CREATED,
     IN_TRANSIT,
