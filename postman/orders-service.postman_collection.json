@@ -1,0 +1,1516 @@
+{
+  "info": {
+    "_postman_id": "5ee71656-c13b-4855-8135-d55fe6195d16",
+    "name": "Order Service - Circuito de pruebas",
+    "description": "Circuito end-to-end para `/api/v1/orders`.\n\nEjecutar **en orden** con el Collection Runner (o `newman run`). Cada corrida crea 3 órdenes propias etiquetadas con `runTag`, por lo que puede ejecutarse varias veces sobre la misma base de datos.\n\nMáquina de estados: CREATED → IN_TRANSIT | CANCELLED; IN_TRANSIT → DELIVERED | CANCELLED; DELIVERED y CANCELLED son finales.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Crear órdenes",
+      "item": [
+        {
+          "name": "Crear orden A (Lima → Cusco)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"Lima-{{runTag}}\",\n  \"destination\": \"Cusco-{{runTag}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Etiqueta única por corrida para aislar los datos de esta ejecución",
+                  "const tag = \"PM\" + Date.now();",
+                  "pm.collectionVariables.set(\"runTag\", tag);",
+                  "const today = new Date();",
+                  "const iso = d => d.toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set(\"today\", iso(today));",
+                  "pm.collectionVariables.set(\"tomorrow\", iso(new Date(today.getTime() + 86400000)));",
+                  "pm.collectionVariables.set(\"yesterday\", iso(new Date(today.getTime() - 86400000)));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"Header Location apunta al recurso\", () => {",
+                  "    pm.response.to.have.header(\"Location\");",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/orders/\" + o.id);",
+                  "});",
+                  "pm.test(\"id es UUID\", () => pm.expect(o.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));",
+                  "pm.test(\"status inicial = CREATED\", () => pm.expect(o.status).to.eql(\"CREATED\"));",
+                  "pm.test(\"origin y destination persistidos\", () => {",
+                  "    pm.expect(o.origin).to.eql(pm.collectionVariables.replaceIn(\"Lima-{{runTag}}\"));",
+                  "    pm.expect(o.destination).to.eql(pm.collectionVariables.replaceIn(\"Cusco-{{runTag}}\"));",
+                  "});",
+                  "pm.test(\"createdAt y updatedAt presentes\", () => {",
+                  "    pm.expect(o.createdAt).to.be.a(\"string\");",
+                  "    pm.expect(o.updatedAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tiempo de respuesta < 2s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+                  "pm.collectionVariables.set(\"orderA\", o.id);",
+                  "pm.collectionVariables.set(\"orderA_createdAt\", o.createdAt);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear orden B (Arequipa → Lima)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"Arequipa-{{runTag}}\",\n  \"destination\": \"Lima-{{runTag}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"Header Location apunta al recurso\", () => {",
+                  "    pm.response.to.have.header(\"Location\");",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/orders/\" + o.id);",
+                  "});",
+                  "pm.test(\"id es UUID\", () => pm.expect(o.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));",
+                  "pm.test(\"status inicial = CREATED\", () => pm.expect(o.status).to.eql(\"CREATED\"));",
+                  "pm.test(\"origin y destination persistidos\", () => {",
+                  "    pm.expect(o.origin).to.eql(pm.collectionVariables.replaceIn(\"Arequipa-{{runTag}}\"));",
+                  "    pm.expect(o.destination).to.eql(pm.collectionVariables.replaceIn(\"Lima-{{runTag}}\"));",
+                  "});",
+                  "pm.test(\"createdAt y updatedAt presentes\", () => {",
+                  "    pm.expect(o.createdAt).to.be.a(\"string\");",
+                  "    pm.expect(o.updatedAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tiempo de respuesta < 2s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+                  "pm.collectionVariables.set(\"orderB\", o.id);",
+                  "pm.collectionVariables.set(\"orderB_createdAt\", o.createdAt);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear orden C (Trujillo → Piura)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"Trujillo-{{runTag}}\",\n  \"destination\": \"Piura-{{runTag}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"Header Location apunta al recurso\", () => {",
+                  "    pm.response.to.have.header(\"Location\");",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/v1/orders/\" + o.id);",
+                  "});",
+                  "pm.test(\"id es UUID\", () => pm.expect(o.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i));",
+                  "pm.test(\"status inicial = CREATED\", () => pm.expect(o.status).to.eql(\"CREATED\"));",
+                  "pm.test(\"origin y destination persistidos\", () => {",
+                  "    pm.expect(o.origin).to.eql(pm.collectionVariables.replaceIn(\"Trujillo-{{runTag}}\"));",
+                  "    pm.expect(o.destination).to.eql(pm.collectionVariables.replaceIn(\"Piura-{{runTag}}\"));",
+                  "});",
+                  "pm.test(\"createdAt y updatedAt presentes\", () => {",
+                  "    pm.expect(o.createdAt).to.be.a(\"string\");",
+                  "    pm.expect(o.updatedAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tiempo de respuesta < 2s\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+                  "pm.collectionVariables.set(\"orderC\", o.id);",
+                  "pm.collectionVariables.set(\"orderC_createdAt\", o.createdAt);"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Crea las 3 órdenes base del circuito. La primera petición genera `runTag` para aislar los datos de cada corrida."
+    },
+    {
+      "name": "02 - Validaciones de creación",
+      "item": [
+        {
+          "name": "origin vacío → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"\",\n  \"destination\": \"Cusco\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));",
+                  "pm.test(\"errors.origin presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"origin\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "destination ausente → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"Lima\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));",
+                  "pm.test(\"errors.destination presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"destination\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ambos campos en blanco → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"   \",\n  \"destination\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));",
+                  "pm.test(\"errors.origin presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"origin\"));",
+                  "pm.test(\"errors.destination presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"destination\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "origin > 255 caracteres → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"{{longText}}\",\n  \"destination\": \"Cusco\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"longText\", \"X\".repeat(256));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));",
+                  "pm.test(\"errors.origin presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"origin\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JSON malformado → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": \"Lima\",\n  \"destination\": \n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Malformed request\\\"\", () => pm.expect(p.detail).to.include(\"Malformed request\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Consultar por ID",
+      "item": [
+        {
+          "name": "Obtener orden A → 200",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"Devuelve la orden A\", () => pm.expect(o.id).to.eql(pm.collectionVariables.get(\"orderA\")));",
+                  "pm.test(\"status = CREATED\", () => pm.expect(o.status).to.eql(\"CREATED\"));",
+                  "pm.test(\"origin correcto\", () => pm.expect(o.origin).to.eql(\"Lima-\" + pm.collectionVariables.get(\"runTag\")));",
+                  "pm.test(\"Contiene todos los campos\", () => pm.expect(o).to.have.all.keys(\"id\",\"status\",\"origin\",\"destination\",\"createdAt\",\"updatedAt\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orden inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{randomUuid}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"randomUuid\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 404\", () => pm.expect(p.status).to.eql(404));",
+                  "pm.test(\"detail contiene \\\"Order not found\\\"\", () => pm.expect(p.detail).to.include(\"Order not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ID con formato inválido → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/no-es-un-uuid"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Malformed request\\\"\", () => pm.expect(p.detail).to.include(\"Malformed request\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Transiciones válidas",
+      "item": [
+        {
+          "name": "A: CREATED → IN_TRANSIT",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"IN_TRANSIT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"status = IN_TRANSIT\", () => pm.expect(o.status).to.eql(\"IN_TRANSIT\"));",
+                  "pm.test(\"id sin cambios\", () => pm.expect(o.id).to.eql(pm.collectionVariables.get(\"orderA\")));",
+                  "pm.test(\"updatedAt >= createdAt\", () => pm.expect(new Date(o.updatedAt).getTime()).to.be.at.least(new Date(o.createdAt).getTime()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: IN_TRANSIT → DELIVERED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"DELIVERED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"status = DELIVERED\", () => pm.expect(o.status).to.eql(\"DELIVERED\"));",
+                  "pm.test(\"id sin cambios\", () => pm.expect(o.id).to.eql(pm.collectionVariables.get(\"orderA\")));",
+                  "pm.test(\"updatedAt >= createdAt\", () => pm.expect(new Date(o.updatedAt).getTime()).to.be.at.least(new Date(o.createdAt).getTime()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: CREATED → CANCELLED",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderB}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"CANCELLED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"status = CANCELLED\", () => pm.expect(o.status).to.eql(\"CANCELLED\"));",
+                  "pm.test(\"id sin cambios\", () => pm.expect(o.id).to.eql(pm.collectionVariables.get(\"orderB\")));",
+                  "pm.test(\"updatedAt >= createdAt\", () => pm.expect(new Date(o.updatedAt).getTime()).to.be.at.least(new Date(o.createdAt).getTime()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C: CREATED → IN_TRANSIT",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"IN_TRANSIT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const o = pm.response.json();",
+                  "pm.test(\"status = IN_TRANSIT\", () => pm.expect(o.status).to.eql(\"IN_TRANSIT\"));",
+                  "pm.test(\"id sin cambios\", () => pm.expect(o.id).to.eql(pm.collectionVariables.get(\"orderC\")));",
+                  "pm.test(\"updatedAt >= createdAt\", () => pm.expect(new Date(o.updatedAt).getTime()).to.be.at.least(new Date(o.createdAt).getTime()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar estado final de A (persistido)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"A quedó DELIVERED\", () => pm.expect(pm.response.json().status).to.eql(\"DELIVERED\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Recorre la máquina de estados: CREATED → IN_TRANSIT → DELIVERED, y CREATED → CANCELLED."
+    },
+    {
+      "name": "05 - Transiciones inválidas y errores",
+      "item": [
+        {
+          "name": "A: DELIVERED → CANCELLED → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"CANCELLED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(p.status).to.eql(409));",
+                  "pm.test(\"detail contiene \\\"Cannot change status from DELIVERED to CANCELLED\\\"\", () => pm.expect(p.detail).to.include(\"Cannot change status from DELIVERED to CANCELLED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A: DELIVERED → IN_TRANSIT → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderA}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"IN_TRANSIT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(p.status).to.eql(409));",
+                  "pm.test(\"detail contiene \\\"Cannot change status from DELIVERED to IN_TRANSIT\\\"\", () => pm.expect(p.detail).to.include(\"Cannot change status from DELIVERED to IN_TRANSIT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B: CANCELLED → IN_TRANSIT → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderB}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"IN_TRANSIT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(p.status).to.eql(409));",
+                  "pm.test(\"detail contiene \\\"Cannot change status from CANCELLED to IN_TRANSIT\\\"\", () => pm.expect(p.detail).to.include(\"Cannot change status from CANCELLED to IN_TRANSIT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C: IN_TRANSIT → CREATED → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"CREATED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(p.status).to.eql(409));",
+                  "pm.test(\"detail contiene \\\"Cannot change status from IN_TRANSIT to CREATED\\\"\", () => pm.expect(p.detail).to.include(\"Cannot change status from IN_TRANSIT to CREATED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C: IN_TRANSIT → IN_TRANSIT (mismo estado) → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\": \"IN_TRANSIT\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(p.status).to.eql(409));",
+                  "pm.test(\"detail contiene \\\"Cannot change status from IN_TRANSIT to IN_TRANSIT\\\"\", () => pm.expect(p.detail).to.include(\"Cannot change status from IN_TRANSIT to IN_TRANSIT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "status null → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));",
+                  "pm.test(\"errors.status presente\", () => pm.expect(pm.response.json().errors).to.have.property(\"status\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "status desconocido (SHIPPED) → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"SHIPPED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Malformed request\\\"\", () => pm.expect(p.detail).to.include(\"Malformed request\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar estado de orden inexistente → 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{randomUuid}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"IN_TRANSIT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"randomUuid\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 404\", () => pm.expect(p.status).to.eql(404));",
+                  "pm.test(\"detail contiene \\\"Order not found\\\"\", () => pm.expect(p.detail).to.include(\"Order not found\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificar que C sigue IN_TRANSIT",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders/{{orderC}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"C no cambió tras los intentos inválidos\", () => pm.expect(pm.response.json().status).to.eql(\"IN_TRANSIT\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Estados finales (DELIVERED, CANCELLED) no admiten cambios; transiciones hacia atrás o al mismo estado devuelven 409."
+    },
+    {
+      "name": "06 - Listado y filtros",
+      "item": [
+        {
+          "name": "Sin filtros → todas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Incluye orden A\", () => pm.expect(ids).to.include(v(\"orderA\")));",
+                  "pm.test(\"Incluye orden B\", () => pm.expect(ids).to.include(v(\"orderB\")));",
+                  "pm.test(\"Incluye orden C\", () => pm.expect(ids).to.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "status=DELIVERED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?status=DELIVERED"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Todas DELIVERED\", () => list.forEach(o => pm.expect(o.status).to.eql(\"DELIVERED\")));",
+                  "pm.test(\"Incluye orden A\", () => pm.expect(ids).to.include(v(\"orderA\")));",
+                  "pm.test(\"No incluye orden B\", () => pm.expect(ids).to.not.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden C\", () => pm.expect(ids).to.not.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "status=CANCELLED",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?status=CANCELLED"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Todas CANCELLED\", () => list.forEach(o => pm.expect(o.status).to.eql(\"CANCELLED\")));",
+                  "pm.test(\"Incluye orden B\", () => pm.expect(ids).to.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden A\", () => pm.expect(ids).to.not.include(v(\"orderA\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "origin (parcial, case-insensitive)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?origin=lima-{{runTag}}",
+            "description": "Busca en minúsculas un origin guardado como 'Lima-…'. Debe traer A pero no B (B tiene Lima como destino)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Todas contienen el texto en origin\", () => list.forEach(o => pm.expect(o.origin.toLowerCase()).to.include((\"lima-\" + v(\"runTag\")).toLowerCase())));",
+                  "pm.test(\"Incluye orden A\", () => pm.expect(ids).to.include(v(\"orderA\")));",
+                  "pm.test(\"No incluye orden B\", () => pm.expect(ids).to.not.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden C\", () => pm.expect(ids).to.not.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "destination (parcial, case-insensitive)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?destination=LIMA-{{runTag}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Incluye orden B\", () => pm.expect(ids).to.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden A\", () => pm.expect(ids).to.not.include(v(\"orderA\")));",
+                  "pm.test(\"No incluye orden C\", () => pm.expect(ids).to.not.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "fromDate=hoy & toDate=hoy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?fromDate={{today}}&toDate={{today}}",
+            "description": "Fechas en UTC (el servicio compara createdAt en UTC)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Incluye orden A\", () => pm.expect(ids).to.include(v(\"orderA\")));",
+                  "pm.test(\"Incluye orden B\", () => pm.expect(ids).to.include(v(\"orderB\")));",
+                  "pm.test(\"Incluye orden C\", () => pm.expect(ids).to.include(v(\"orderC\")));",
+                  "pm.test(\"createdAt dentro del día\", () => list.forEach(o => pm.expect(o.createdAt.slice(0,10) >= v(\"today\")).to.be.true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "fromDate=mañana → excluye las órdenes de hoy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?fromDate={{tomorrow}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"No incluye orden A\", () => pm.expect(ids).to.not.include(v(\"orderA\")));",
+                  "pm.test(\"No incluye orden B\", () => pm.expect(ids).to.not.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden C\", () => pm.expect(ids).to.not.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "toDate=ayer → excluye las órdenes de hoy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?toDate={{yesterday}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"No incluye orden A\", () => pm.expect(ids).to.not.include(v(\"orderA\")));",
+                  "pm.test(\"No incluye orden B\", () => pm.expect(ids).to.not.include(v(\"orderB\")));",
+                  "pm.test(\"No incluye orden C\", () => pm.expect(ids).to.not.include(v(\"orderC\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Combinado: status=IN_TRANSIT & origin={{runTag}}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?status=IN_TRANSIT&origin={{runTag}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Solo la orden C\", () => pm.expect(ids).to.eql([v(\"orderC\")]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Combinado sin coincidencias → []",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?status=CREATED&origin={{runTag}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const ids = list.map(o => o.id);",
+                  "const v = k => pm.collectionVariables.get(k);",
+                  "pm.test(\"Respuesta es un arreglo\", () => pm.expect(list).to.be.an(\"array\"));",
+                  "pm.test(\"Lista vacía\", () => pm.expect(list).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "fromDate > toDate → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?fromDate={{tomorrow}}&toDate={{yesterday}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"ProblemDetail con status 400\", () => pm.expect(p.status).to.eql(400));",
+                  "pm.test(\"detail contiene \\\"Validation failed\\\"\", () => pm.expect(p.detail).to.include(\"Validation failed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "status inválido en filtro → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?status=SHIPPED"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fecha con formato inválido → 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/orders?fromDate=01-12-2026"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"Content-Type JSON / problem+json\", () => {",
+          "    const ct = pm.response.headers.get(\"Content-Type\") || \"\";",
+          "    pm.expect(ct).to.match(/application\\/(problem\\+)?json/);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "runTag",
+      "value": ""
+    },
+    {
+      "key": "orderA",
+      "value": ""
+    },
+    {
+      "key": "orderB",
+      "value": ""
+    },
+    {
+      "key": "orderC",
+      "value": ""
+    },
+    {
+      "key": "today",
+      "value": ""
+    },
+    {
+      "key": "tomorrow",
+      "value": ""
+    },
+    {
+      "key": "yesterday",
+      "value": ""
+    },
+    {
+      "key": "randomUuid",
+      "value": ""
+    },
+    {
+      "key": "longText",
+      "value": ""
+    }
+  ]
+}
